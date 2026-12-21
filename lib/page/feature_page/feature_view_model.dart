@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:android_tool/page/common/app.dart';
 import 'package:android_tool/page/common/base_view_model.dart';
 import 'package:android_tool/page/common/key_code.dart';
 import 'package:android_tool/page/common/package_help_mixin.dart';
+import 'package:android_tool/theme/app_theme.dart';
 import 'package:android_tool/widget/input_dialog.dart';
 import 'package:android_tool/widget/list_filter_dialog.dart';
 import 'package:android_tool/widget/remote_control_dialog.dart';
@@ -9,29 +12,62 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/src/widgets/framework.dart';
 import 'package:process_run/shell_run.dart';
 
 class FeatureViewModel extends BaseViewModel with PackageHelpMixin {
   String deviceId;
 
-  List<Color> colors = [
-    Colors.red,
-    Colors.orange,
-    Colors.lightBlue,
-    Colors.green,
-    Colors.amber,
-    Colors.blue,
-    Colors.purple,
-    Colors.indigo,
-    Colors.blueGrey,
-    Colors.indigoAccent,
-    Colors.brown,
-    Colors.cyan,
-    Colors.lightGreen,
-    Colors.orangeAccent,
-    Colors.deepPurpleAccent,
-  ];
+  /// 按功能分组映射语义色，避免随机取色
+  static const Map<String, Color> _semanticColors = {
+    // 常用功能
+    "常用功能": AppColors.blue,
+    "安装应用": AppColors.blue,
+    "输入文本": AppColors.blue,
+    "截图保存到电脑": AppColors.blue,
+    "查看当前Activity": AppColors.blue,
+    // 应用相关
+    "应用相关": AppColors.purple,
+    "卸载应用": AppColors.purple,
+    "启动应用": AppColors.purple,
+    "停止运行": AppColors.purple,
+    "重启应用": AppColors.purple,
+    "清除数据": AppColors.purple,
+    "清除数据并重启应用": AppColors.purple,
+    "重置权限": AppColors.purple,
+    "重置权限并重启应用": AppColors.purple,
+    "授权所有权限": AppColors.purple,
+    "查看应用安装路径": AppColors.purple,
+    "保存应用APK到电脑": AppColors.purple,
+    // 系统相关
+    "系统相关": AppColors.cyan,
+    "开始录屏": AppColors.cyan,
+    "结束录屏保存到电脑": AppColors.cyan,
+    "查看AndroidId": AppColors.cyan,
+    "查看系统版本": AppColors.cyan,
+    "查看IP地址": AppColors.cyan,
+    "查看Mac地址": AppColors.cyan,
+    "重启手机": AppColors.cyan,
+    "查看系统属性": AppColors.cyan,
+    // 按键相关
+    "按键相关": AppColors.orange,
+    "HOME键": AppColors.orange,
+    "返回键": AppColors.orange,
+    "菜单键": AppColors.orange,
+    "电源键": AppColors.orange,
+    "增加音量": AppColors.orange,
+    "降低音量": AppColors.orange,
+    "静音": AppColors.orange,
+    "切换应用": AppColors.orange,
+    "遥控器": AppColors.orange,
+    "投屏到电脑": AppColors.orange,
+    // 屏幕输入
+    "屏幕输入": AppColors.green,
+    "向上滑动": AppColors.green,
+    "向下滑动": AppColors.green,
+    "向左滑动": AppColors.green,
+    "向右滑动": AppColors.green,
+    "屏幕点击": AppColors.green,
+  };
 
   FeatureViewModel(
     BuildContext context,
@@ -739,7 +775,7 @@ class FeatureViewModel extends BaseViewModel with PackageHelpMixin {
   }
 
   Color getColor(String name) {
-    return colors[name.hashCode % colors.length];
+    return _semanticColors[name] ?? AppColors.blue;
   }
 
   void showRemoteControlDialog(BuildContext context) {
@@ -751,5 +787,98 @@ class FeatureViewModel extends BaseViewModel with PackageHelpMixin {
         );
       },
     );
+  }
+
+  static Process? _scrcpyProcess;
+  static String? _scrcpyDeviceId;
+
+  /// 查找本机 scrcpy 可执行文件
+  Future<String?> _findScrcpy() async {
+    if (!Platform.isWindows) {
+      var candidates = <String>[
+        if (Platform.isMacOS) "/opt/homebrew/bin/scrcpy",
+        if (Platform.isMacOS) "/usr/local/bin/scrcpy",
+        "/usr/bin/scrcpy",
+      ];
+      for (var candidate in candidates) {
+        if (await File(candidate).exists()) {
+          return candidate;
+        }
+      }
+    }
+    try {
+      var result = await Process.run(
+        Platform.isWindows ? "where" : "which",
+        ["scrcpy"],
+      );
+      if (result.exitCode == 0) {
+        var output = result.stdout.toString().trim();
+        if (output.isNotEmpty) {
+          var path = output.split(RegExp(r'\r?\n')).first.trim();
+          if (await File(path).exists()) {
+            return path;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 使用 scrcpy 打开外部投屏窗口
+  Future<void> mirrorScreen() async {
+    if (deviceId.isEmpty) {
+      showResultDialog(title: "提示", content: "未连接设备");
+      return;
+    }
+    if (_scrcpyProcess != null && _scrcpyDeviceId == deviceId) {
+      showResultDialog(title: "提示", content: "投屏窗口已打开");
+      return;
+    }
+    var scrcpy = await _findScrcpy();
+    if (scrcpy == null) {
+      String installTip;
+      if (Platform.isMacOS) {
+        installTip = "brew install scrcpy";
+      } else if (Platform.isWindows) {
+        installTip = "winget install --id Genymobile.scrcpy -e";
+      } else {
+        installTip = "sudo apt install scrcpy";
+      }
+      showResultDialog(
+        title: "未找到 scrcpy",
+        content: "投屏功能依赖 scrcpy，请先安装：\n\n$installTip",
+      );
+      return;
+    }
+    try {
+      var env = Map<String, String>.from(Platform.environment);
+      if (adbPath.isNotEmpty) {
+        env["ADB"] = adbPath;
+      }
+      var title = packageName.isEmpty ? deviceId : packageName;
+      var process = await Process.start(
+        scrcpy,
+        [
+          "-s",
+          deviceId,
+          "--window-title",
+          "$title 投屏",
+          "--stay-awake",
+        ],
+        environment: env,
+      );
+      _scrcpyProcess = process;
+      _scrcpyDeviceId = deviceId;
+      process.stdout.listen((_) {});
+      process.stderr.listen((_) {});
+      process.exitCode.then((_) {
+        if (_scrcpyProcess == process) {
+          _scrcpyProcess = null;
+          _scrcpyDeviceId = null;
+        }
+      });
+    } catch (e) {
+      showResultDialog(title: "投屏失败", content: e.toString());
+    }
   }
 }

@@ -1,7 +1,6 @@
 import 'package:android_tool/page/common/package_help_mixin.dart';
-import 'package:android_tool/widget/text_view.dart';
+import 'package:android_tool/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:selector_plus/selector_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,132 +33,206 @@ class _ListFilterDialogState<T extends ListFilterItem>
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider.value(
-        value: widget.controller,
-        builder: (context, value) {
-          return Material(
-            type: MaterialType.transparency,
-            child: Center(
-              child: Container(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.65,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: Colors.white,
-                ),
-                padding: const EdgeInsets.all(15),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const SizedBox(height: 10),
-                    Stack(
-                      children: [
-                        Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          width: double.infinity,
-                          child: TextView(
-                            widget.title ?? "请选择调试的应用包名",
-                            fontSize: 17,
+      value: widget.controller,
+      builder: (context, value) {
+        return Material(
+          type: MaterialType.transparency,
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 520),
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.rXl,
+                color: Colors.white,
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x240F172A),
+                    blurRadius: 32,
+                    offset: Offset(0, 12),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.title ?? "请选择调试的应用包名",
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
                           ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          child: TextButton(
-                            child: const TextView(
-                              "刷新",
-                              fontSize: 12,
-                            ),
-                            onPressed: () {
-                              widget.refreshCallback?.call();
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 15.0),
-                      child: TextField(
-                        controller: widget.controller.controller,
-                        decoration: InputDecoration(
-                          labelText: widget.tipText ?? '请输入筛选的包名',
                         ),
                       ),
+                      TextButton.icon(
+                        onPressed: () {
+                          widget.refreshCallback?.call();
+                        },
+                        icon: const Icon(Icons.refresh_rounded, size: 15),
+                        label: const Text("刷新"),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 36,
+                    child: TextField(
+                      controller: widget.controller.controller,
+                      decoration: InputDecoration(
+                        hintText: widget.tipText ?? '请输入筛选的包名',
+                        prefixIcon: const Icon(Icons.search_rounded,
+                            size: 17, color: AppColors.textHint),
+                        prefixIconConstraints:
+                            const BoxConstraints(minWidth: 34, minHeight: 34),
+                      ),
+                      style: const TextStyle(fontSize: 13),
                     ),
-                    const SizedBox(height: 8),
-                    SelectorListPlus<ListFilterController, ListFilterItem>(
-                      builder: (context, value, child) {
-                        return SizedBox(
-                          height: MediaQuery.of(context).size.height * 0.55,
-                          child: ListView.builder(
-                            shrinkWrap: true,
-                            itemBuilder: (context, index) {
-                              if (value.isEmpty) {
-                                return ListTile(
-                                  title: TextView(
-                                    widget.notFoundText ?? "未找到相关包名的应用",
-                                    color: Colors.redAccent,
+                  ),
+                  const SizedBox(height: 10),
+                  SelectorListPlus<ListFilterController, ListFilterItem>(
+                    builder: (context, value, child) {
+                      return SizedBox(
+                        height: MediaQuery.of(context).size.height * 0.5,
+                        child: value.isEmpty
+                            ? Center(
+                                child: Text(
+                                  widget.notFoundText ?? "未找到相关包名的应用",
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: AppColors.textHint,
                                   ),
-                                );
-                              }
-                              return ListTile(
-                                trailing: value[index].itemTitle ==
-                                        widget.controller.current?.itemTitle
-                                    ? const Icon(
-                                        Icons.check,
-                                        color: Colors.blue,
-                                      )
-                                    : null,
-                                title: TextView(
-                                  value[index].itemTitle,
-                                  color: value[index].itemTitle ==
-                                          widget.controller.current?.itemTitle
-                                      ? Colors.blue
-                                      : null,
                                 ),
-                                onTap: () {
-                                  Navigator.of(context).pop(value[index]);
+                              )
+                            : ListView.builder(
+                                itemCount: value.length,
+                                itemBuilder: (context, index) {
+                                  final item = value[index];
+                                  final selected = item.itemTitle ==
+                                      widget.controller.current?.itemTitle;
+                                  return Padding(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 1),
+                                    child: InkWell(
+                                      borderRadius: AppRadius.rMd,
+                                      hoverColor: AppColors.primarySoft
+                                          .withOpacity(0.6),
+                                      onTap: () {
+                                        Navigator.of(context).pop(item);
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 8),
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? AppColors.primarySoft
+                                              : Colors.transparent,
+                                          borderRadius: AppRadius.rMd,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    item.itemTitle,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight: selected
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w400,
+                                                      color: selected
+                                                          ? AppColors.primary
+                                                          : AppColors.textPrimary,
+                                                    ),
+                                                  ),
+                                                  if (item.itemSubtitle
+                                                      .isNotEmpty)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                              top: 2),
+                                                      child: Text(
+                                                        item.itemSubtitle,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                          color: AppColors
+                                                              .textHint,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (selected)
+                                              const Icon(
+                                                Icons.check_rounded,
+                                                size: 18,
+                                                color: AppColors.primary,
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
                                 },
-                              );
-                            },
-                            itemCount: value.isNotEmpty ? value.length : 1,
-                          ),
-                        );
-                      },
-                      selector: widget.controller.selectorList,
-                    ),
-                    Offstage(
-                      offstage: !widget.isSelectApp,
-                      child: _buildShowSelectSystemAppView(),
-                    ),
-                  ],
-                ),
+                              ),
+                      );
+                    },
+                    selector: widget.controller.selectorList,
+                  ),
+                  Offstage(
+                    offstage: !widget.isSelectApp,
+                    child: _buildShowSelectSystemAppView(),
+                  ),
+                ],
               ),
             ),
-          );
-        });
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildShowSelectSystemAppView() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        const TextView("显示系统应用"),
-        Selector<ListFilterController, bool>(
-          selector: (context, controller) => controller._isShowSystemApp,
-          builder: (context, isFilter, child) {
-            return Checkbox(
-              value: isFilter,
-              onChanged: (value) async {
-                await widget.controller._setShowSystemApp(value ?? false);
-                widget.refreshCallback?.call();
-              },
-            );
-          },
-        )
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          const Text(
+            "显示系统应用",
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(width: 4),
+          Selector<ListFilterController, bool>(
+            selector: (context, controller) => controller._isShowSystemApp,
+            builder: (context, isFilter, child) {
+              return Checkbox(
+                value: isFilter,
+                onChanged: (value) async {
+                  await widget.controller._setShowSystemApp(value ?? false);
+                  widget.refreshCallback?.call();
+                },
+              );
+            },
+          )
+        ],
+      ),
     );
   }
 }
@@ -168,6 +241,9 @@ class ListFilterItem {
   String itemTitle;
 
   ListFilterItem(this.itemTitle);
+
+  /// 可选的列表副标题
+  String get itemSubtitle => "";
 }
 
 class ListFilterController<T extends ListFilterItem> extends ChangeNotifier {

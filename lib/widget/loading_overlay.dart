@@ -80,7 +80,7 @@ class _LoadingOverlayState extends State<LoadingOverlay>
             Opacity(
               child: ModalBarrier(
                 dismissible: false,
-                color: widget.color ?? Theme.of(context).colorScheme.background,
+                color: widget.color ?? Colors.white,
               ),
               opacity: widget.opacity,
             ),
@@ -88,7 +88,10 @@ class _LoadingOverlayState extends State<LoadingOverlay>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(),
+                  const CircularProgressIndicator(
+                    strokeWidth: 3,
+                    color: Color(0xFF3B82F6),
+                  ),
                   const SizedBox(height: 8),
                   TextView(
                     widget.loadingText,

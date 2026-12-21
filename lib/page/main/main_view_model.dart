@@ -41,6 +41,21 @@ class MainViewModel extends BaseViewModel {
     if (adbPath.isNotEmpty && await File(adbPath).exists()) {
       return;
     }
+    var androidHome = Platform.environment['ANDROID_HOME'] ??
+        Platform.environment['ANDROID_SDK_ROOT'] ??
+        "";
+    if (androidHome.isNotEmpty) {
+      var candidate = androidHome +
+          Platform.pathSeparator +
+          "platform-tools" +
+          Platform.pathSeparator +
+          (Platform.isWindows ? "adb.exe" : "adb");
+      if (await File(candidate).exists()) {
+        adbPath = candidate;
+        App().setAdbPath(adbPath);
+        return;
+      }
+    }
     var executable = Platform.isWindows ? "where" : "which";
     var result = await exec(executable, ['adb']);
     if (result != null && result.exitCode == 0) {
@@ -104,26 +119,55 @@ class MainViewModel extends BaseViewModel {
 
   /// 获取设备列表
   getDeviceList() async {
-    var devices = await execAdb(['devices']);
+    var devices = await execAdb(['devices', '-l']);
     if (devices == null) {
       clearData();
       return;
     }
     devicesList.clear();
     for (var value in devices.outLines) {
-      if (value.contains("List of devices attached")) {
+      var line = value.trim();
+      if (line.isEmpty ||
+          line.contains("List of devices attached") ||
+          line.startsWith("*")) {
         continue;
       }
-      if (value.contains("device")) {
-        var deviceLine = value.split("\t");
-        if (deviceLine.isEmpty) {
-          continue;
-        }
-        var device = deviceLine[0];
-        var brand = await getBrand(device);
-        var model = await getModel(device);
-        devicesList.add(DevicesModel(brand, model, device));
+      var parts = line.split(RegExp(r'\s+'));
+      if (parts.length < 2) {
+        continue;
       }
+      var serial = parts[0];
+      var state = parts[1];
+      var parsedModel = "";
+      for (var part in parts.skip(2)) {
+        if (part.startsWith("model:")) {
+          parsedModel =
+              part.substring("model:".length).replaceAll("_", " ");
+          break;
+        }
+      }
+      var brand = "";
+      var model = parsedModel;
+      var androidVersion = "";
+      if (state == "device") {
+        var brandValue = await getBrand(serial);
+        var modelValue = await getModel(serial);
+        if (brandValue.isNotEmpty && brandValue != serial) {
+          brand = brandValue;
+        }
+        if (modelValue.isNotEmpty && modelValue != serial) {
+          model = modelValue;
+        }
+        androidVersion = await getAndroidVersion(serial);
+      }
+      devicesList.add(DevicesModel(
+        brand,
+        model,
+        serial,
+        state: state,
+        androidVersion: androidVersion,
+        isEmulator: serial.startsWith("emulator-"),
+      ));
     }
     if (devicesList.isEmpty) {
       clearData();
@@ -152,6 +196,19 @@ class MainViewModel extends BaseViewModel {
     } else {
       return outLines.first;
     }
+  }
+
+  /// 获取设备 Android 版本
+  Future<String> getAndroidVersion(String device) async {
+    var version = await execAdb([
+      '-s',
+      device,
+      'shell',
+      'getprop',
+      'ro.build.version.release',
+    ]);
+    if (version == null || version.outLines.isEmpty) return "";
+    return version.outLines.first.trim();
   }
 
   /// 获取设备型号

@@ -55,25 +55,27 @@ class _PopUpMenuButtonState<T extends PopUpMenuItem>
   Widget _menuTitleWidget(BuildContext context) {
     var text = widget.viewModel.selectValue?.menuItemTitle ?? widget.menuTip;
     return Container(
-      height: 33,
+      height: 32,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
           Container(
             constraints: const BoxConstraints(
-              minWidth: 60,
+              minWidth: 52,
             ),
             child: Text(
               text,
               overflow: TextOverflow.fade,
               style: TextStyle(
-                color: widget.color ?? const Color(0xFF666666),
+                fontSize: 13,
+                color: widget.color ?? const Color(0xFF6B7280),
               ),
             ),
           ),
           Icon(
-            Icons.arrow_drop_down,
-            color: widget.color ?? const Color(0xFF666666),
+            Icons.expand_more_rounded,
+            size: 16,
+            color: widget.color ?? const Color(0xFF6B7280),
           ),
         ],
       ),

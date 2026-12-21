@@ -84,6 +84,14 @@ class FileManagerViewModel extends BaseViewModel {
     }
   }
 
+  /// 跳转到指定设备路径（用于面包屑导航）
+  void jumpToPath(String path) {
+    if (path.isEmpty || !path.startsWith(rootPath)) return;
+    if (path == currentPath) return;
+    currentPath = path;
+    getFileList();
+  }
+
   void backFolder() {
     if (currentPath == rootPath) return;
     currentPath = currentPath.substring(
@@ -118,18 +126,15 @@ class FileManagerViewModel extends BaseViewModel {
   }
 
   void onDragUpdated(DropEventDetails data, int index) {
-    print("onDragUpdated");
     isDragging = true;
   }
 
   void onDragExited(DropEventDetails data, int index) {
-    print("onDragExited");
     isDragging = false;
     setItemSelectState(index, false);
   }
 
   void onDragEntered(DropEventDetails data, int index) {
-    print("onDragEntered");
     isDragging = true;
     setItemSelectState(index, true);
   }

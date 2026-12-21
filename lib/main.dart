@@ -1,4 +1,5 @@
 import 'package:android_tool/page/main/main_page.dart';
+import 'package:android_tool/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -14,9 +15,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'AndroidADBTool',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-      ),
+      theme: AppTheme.light(),
       home: const MainPage(),
     );
   }
