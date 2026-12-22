@@ -1,4 +1,6 @@
 import 'package:android_tool/page/android_log/android_log_page.dart';
+import 'package:android_tool/page/aquarium/aquarium_mini_tank.dart';
+import 'package:android_tool/page/aquarium/aquarium_page.dart';
 import 'package:android_tool/page/common/base_page.dart';
 import 'package:android_tool/page/feature_page/feature_page.dart';
 import 'package:android_tool/page/flie_manager/file_manager_page.dart';
@@ -76,8 +78,20 @@ class _MainPageState extends BasePage<MainPage, MainViewModel> {
           _navItem("images/ic_log.svg", "LogCat", 3),
           _navItem("images/ic_net_log.svg", "网络日志", 4),
           const SizedBox(height: 16),
+          _navGroupLabel("陪伴"),
+          _navItem("images/ic_aquarium.svg", "浮光鱼缸", 6),
           _navGroupLabel("系统"),
           _navItem("images/ic_settings.svg", "设置", 5),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+            child: AquariumMiniTank(
+              paused: viewModel.selectedIndex == 6,
+              onTap: () {
+                viewModel.onLeftItemClick(6);
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -168,6 +182,12 @@ class _MainPageState extends BasePage<MainPage, MainViewModel> {
       return NetLogPage(deviceId: viewModel.deviceId);
     } else if (value == 5) {
       return AdbSettingDialog(viewModel.adbPath);
+    } else if (value == 6) {
+      return AquariumPage(
+        onExit: () {
+          viewModel.onLeftItemClick(1);
+        },
+      );
     } else {
       return Container();
     }
