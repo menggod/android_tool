@@ -17,10 +17,22 @@ class NetLogPage extends StatefulWidget {
 }
 
 class _NetLogPageState extends BasePage<NetLogPage, NetLogViewModel> {
+  final TextEditingController _jsonSearchController = TextEditingController();
+  final Map<String, GlobalKey> _jsonLineKeys = {};
+
+  String _jsonQuery = '';
+  int _jsonMatchIndex = 0;
+
   @override
   void initState() {
     super.initState();
     viewModel.init();
+  }
+
+  @override
+  void dispose() {
+    _jsonSearchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -280,7 +292,7 @@ class _NetLogPageState extends BasePage<NetLogPage, NetLogViewModel> {
                 cursor: SystemMouseCursors.click,
                 child: InkWell(
                   onTap: () {
-                    viewModel.selectRecord(record);
+                    _selectRecord(record);
                   },
                   hoverColor: AppColors.primarySoft.withOpacity(0.5),
                   child: Container(
@@ -373,91 +385,297 @@ class _NetLogPageState extends BasePage<NetLogPage, NetLogViewModel> {
               ),
             );
           }
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _methodBadge(record.method),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SelectableText(
-                        record.url,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+          final matches = _computeJsonMatches(record);
+          final currentIndex = matches.isEmpty
+              ? -1
+              : _jsonMatchIndex.clamp(0, matches.length - 1);
+          final currentMatch = currentIndex >= 0 ? matches[currentIndex] : null;
+          return Column(
+            children: [
+              _jsonSearchBarView(matches.length, currentIndex),
+              const Divider(height: 1, color: AppColors.border),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _methodBadge(record.method),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SelectableText(
+                              record.url,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          TextButton(
+                            onPressed: () {
+                              viewModel.copyAll(record);
+                            },
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text("复制全部",
+                                style: TextStyle(fontSize: 12)),
+                          ),
+                          IconButton(
+                            iconSize: 17,
+                            tooltip: "复制接口地址",
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            icon: const Icon(Icons.copy_rounded,
+                                color: AppColors.textSecondary),
+                            onPressed: () {
+                              viewModel.copyText(record.url);
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _infoChip("时间", record.time),
+                          _infoChip("状态", _statusLabel(record),
+                              color: _statusColor(record)),
+                          if (record.code != null)
+                            _infoChip("code", record.code.toString()),
+                          _infoChip("大小", "${record.size} 字符"),
+                          if (record.repaired) _tagChip("已修复 JSON"),
+                          if (record.respTruncated) _tagChip("已截断"),
+                        ],
+                      ),
+                      if (record.message.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          "msg：${record.message}",
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    TextButton(
-                      onPressed: () {
-                        viewModel.copyAll(record);
-                      },
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text("复制全部", style: TextStyle(fontSize: 12)),
-                    ),
-                    IconButton(
-                      iconSize: 17,
-                      tooltip: "复制接口地址",
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: const Icon(Icons.copy_rounded,
-                          color: AppColors.textSecondary),
-                      onPressed: () {
-                        viewModel.copyText(record.url);
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _infoChip("时间", record.time),
-                    _infoChip("状态", _statusLabel(record),
-                        color: _statusColor(record)),
-                    if (record.code != null)
-                      _infoChip("code", record.code.toString()),
-                    _infoChip("大小", "${record.size} 字符"),
-                    if (record.repaired) _tagChip("已修复 JSON"),
-                    if (record.respTruncated) _tagChip("已截断"),
-                  ],
-                ),
-                if (record.message.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    "msg：${record.message}",
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
+                      ],
+                      const SizedBox(height: 12),
+                      _sectionView("业务参数", record.biz, currentMatch),
+                      _sectionView("请求参数", record.req, currentMatch),
+                      _sectionView("响应数据", record.resp, currentMatch),
+                    ],
                   ),
-                ],
-                const SizedBox(height: 12),
-                _sectionView("业务参数", record.biz),
-                _sectionView("请求参数", record.req),
-                _sectionView("响应数据", record.resp),
-              ],
-            ),
+                ),
+              ),
+            ],
           );
         },
       ),
     );
   }
 
-  Widget _sectionView(String title, String content) {
+  Widget _jsonSearchBarView(int matchCount, int currentIndex) {
+    final hasQuery = _jsonQuery.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 32,
+              child: TextField(
+                controller: _jsonSearchController,
+                style: const TextStyle(fontSize: 12),
+                decoration: InputDecoration(
+                  hintText: "搜索 JSON 内容",
+                  prefixIcon: const Icon(Icons.search_rounded,
+                      size: 16, color: AppColors.textHint),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 30, minHeight: 30),
+                  suffixIcon: hasQuery
+                      ? InkWell(
+                          onTap: _clearJsonSearch,
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.all(6),
+                            child: Icon(Icons.close_rounded,
+                                size: 14, color: AppColors.textHint),
+                          ),
+                        )
+                      : null,
+                  suffixIconConstraints:
+                      const BoxConstraints(minWidth: 24, minHeight: 24),
+                ),
+                onChanged: _onJsonSearchChanged,
+                onSubmitted: (_) {
+                  _jumpJsonMatch(1);
+                },
+              ),
+            ),
+          ),
+          if (hasQuery) ...[
+            const SizedBox(width: 10),
+            Text(
+              matchCount == 0 ? "无匹配" : "${currentIndex + 1}/$matchCount",
+              style: TextStyle(
+                fontSize: 12,
+                color:
+                    matchCount == 0 ? AppColors.danger : AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 2),
+            _jsonNavButton(Icons.keyboard_arrow_up_rounded, "上一个",
+                matchCount == 0 ? null : () => _jumpJsonMatch(-1)),
+            _jsonNavButton(Icons.keyboard_arrow_down_rounded, "下一个",
+                matchCount == 0 ? null : () => _jumpJsonMatch(1)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _jsonNavButton(IconData icon, String tooltip, VoidCallback? onTap) {
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 18),
+      color: AppColors.textSecondary,
+      disabledColor: AppColors.textHint,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
+  void _onJsonSearchChanged(String value) {
+    setState(() {
+      _jsonQuery = value.trim();
+      _jsonMatchIndex = 0;
+    });
+    _scrollToCurrentJsonMatchAfterFrame();
+  }
+
+  void _clearJsonSearch() {
+    _jsonSearchController.clear();
+    setState(() {
+      _jsonQuery = '';
+      _jsonMatchIndex = 0;
+    });
+  }
+
+  void _jumpJsonMatch(int delta) {
+    final record = viewModel.selected;
+    if (record == null) {
+      return;
+    }
+    final count = _computeJsonMatches(record).length;
+    if (count == 0) {
+      return;
+    }
+    setState(() {
+      final current = _jsonMatchIndex.clamp(0, count - 1);
+      _jsonMatchIndex = (current + delta + count) % count;
+    });
+    _scrollToCurrentJsonMatchAfterFrame();
+  }
+
+  void _selectRecord(NetLogRecord record) {
+    viewModel.selectRecord(record);
+    setState(() {
+      _jsonMatchIndex = 0;
+    });
+    if (_jsonQuery.isNotEmpty) {
+      _scrollToCurrentJsonMatchAfterFrame();
+    }
+  }
+
+  void _scrollToCurrentJsonMatchAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _scrollToCurrentJsonMatch();
+    });
+  }
+
+  void _scrollToCurrentJsonMatch() {
+    final record = viewModel.selected;
+    if (record == null || _jsonQuery.isEmpty) {
+      return;
+    }
+    final matches = _computeJsonMatches(record);
+    if (matches.isEmpty) {
+      return;
+    }
+    final match = matches[_jsonMatchIndex.clamp(0, matches.length - 1)];
+    final context = _jsonLineKey(match.section, match.line).currentContext;
+    if (context == null) {
+      return;
+    }
+    Scrollable.ensureVisible(
+      context,
+      alignment: 0.3,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  GlobalKey _jsonLineKey(String section, int line) {
+    return _jsonLineKeys.putIfAbsent("$section:$line", () => GlobalKey());
+  }
+
+  String _jsonDisplayText(String content) {
     final pretty = prettyJson(content);
+    return pretty.isEmpty ? "（空）" : pretty;
+  }
+
+  /// 计算当前记录 + 搜索词在三段 JSON 中的全部匹配项
+  List<_JsonMatch> _computeJsonMatches(NetLogRecord record) {
+    final query = _jsonQuery.toLowerCase();
+    if (query.isEmpty) {
+      return const [];
+    }
+    final sections = <String, String>{
+      "业务参数": _jsonDisplayText(record.biz),
+      "请求参数": _jsonDisplayText(record.req),
+      "响应数据": _jsonDisplayText(record.resp),
+    };
+    final result = <_JsonMatch>[];
+    sections.forEach((section, text) {
+      final lines = text.split('\n');
+      for (var lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+        final lower = lines[lineIndex].toLowerCase();
+        var from = 0;
+        while (true) {
+          final idx = lower.indexOf(query, from);
+          if (idx == -1) {
+            break;
+          }
+          result.add(_JsonMatch(
+            section: section,
+            line: lineIndex,
+            start: idx,
+          ));
+          from = idx + query.length;
+        }
+      }
+    });
+    return result;
+  }
+
+  Widget _sectionView(String title, String content, _JsonMatch? currentMatch) {
+    final pretty = prettyJson(content);
+    final display = pretty.isEmpty ? "（空）" : pretty;
+    final lines = display.split('\n');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -499,13 +717,37 @@ class _NetLogPageState extends BasePage<NetLogPage, NetLogViewModel> {
               borderRadius: AppRadius.rMd,
               border: Border.all(color: AppColors.border),
             ),
-            child: JsonSyntaxText(
-              pretty.isEmpty ? "（空）" : pretty,
-              fontSize: 12,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < lines.length; i++)
+                  _jsonLineView(title, i, lines[i], currentMatch),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _jsonLineView(
+      String section, int lineIndex, String line, _JsonMatch? currentMatch) {
+    final lineText = line.isEmpty ? " " : line;
+    final isCurrentLine = currentMatch != null &&
+        currentMatch.section == section &&
+        currentMatch.line == lineIndex;
+    final widget = JsonSyntaxText(
+      lineText,
+      fontSize: 12,
+      highlight: _jsonQuery,
+      currentMatchStart: isCurrentLine ? currentMatch.start : -1,
+    );
+    if (_jsonQuery.isEmpty) {
+      return widget;
+    }
+    return KeyedSubtree(
+      key: _jsonLineKey(section, lineIndex),
+      child: widget,
     );
   }
 
@@ -608,4 +850,17 @@ class _NetLogPageState extends BasePage<NetLogPage, NetLogViewModel> {
       widget.deviceId,
     );
   }
+}
+
+/// 详情 JSON 中的一处搜索匹配
+class _JsonMatch {
+  final String section;
+  final int line;
+  final int start;
+
+  const _JsonMatch({
+    required this.section,
+    required this.line,
+    required this.start,
+  });
 }
